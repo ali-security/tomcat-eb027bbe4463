@@ -197,6 +197,61 @@ public class TestSecureNioChannelHandshakeWrap {
         Assert.assertTrue(channel.needHandshakeWrap);
     }
 
+    /**
+     * A gathering write wraps data and therefore includes any pending
+     * handshake data, so it must clear the pending flag.
+     */
+    @Test
+    public void testNioGatheringWriteClearsPendingHandshakeWrap() throws Exception {
+        SecureNioChannel channel = newPendingOutboundChannel();
+        setField(channel, NioChannel.class, "sc", loopbackWithData());
+        setField(channel, SecureNioChannel.class, "sslEngine", needWrapEngine());
+        setField(channel, SecureNioChannel.class, "handshakeComplete", Boolean.TRUE);
+        // Nothing waiting to be flushed to the network
+        channel.netOutBuffer.limit(0);
+
+        ByteBuffer dst = ByteBuffer.allocate(8192);
+        channel.read(dst);
+        Assert.assertTrue(channel.needHandshakeWrap);
+
+        channel.write(new ByteBuffer[] { ByteBuffer.allocate(16) }, 0, 1);
+        Assert.assertFalse("Gathering write must clear the pending handshake wrap flag",
+                channel.needHandshakeWrap);
+
+        // A further NEED_WRAP must now be accepted rather than rejected
+        client.write(ByteBuffer.wrap(new byte[] {9, 10, 11, 12}));
+        channel.read(dst);
+        Assert.assertTrue(channel.needHandshakeWrap);
+    }
+
+    /**
+     * Channels are re-used for new connections. The pending flag must not leak
+     * from one connection to the next.
+     */
+    @Test
+    public void testNioResetClearsPendingHandshakeWrap() throws Exception {
+        SecureNioChannel channel = newPendingOutboundChannel();
+        setField(channel, NioChannel.class, "sc", loopbackWithData());
+        setField(channel, SecureNioChannel.class, "sslEngine", needWrapEngine());
+        setField(channel, SecureNioChannel.class, "handshakeComplete", Boolean.TRUE);
+
+        ByteBuffer dst = ByteBuffer.allocate(8192);
+        channel.read(dst);
+        Assert.assertTrue(channel.needHandshakeWrap);
+
+        channel.reset();
+        Assert.assertFalse("reset() must clear the pending handshake wrap flag",
+                channel.needHandshakeWrap);
+
+        // Simulate the next connection completing its handshake
+        setField(channel, SecureNioChannel.class, "sslEngine", needWrapEngine());
+        setField(channel, SecureNioChannel.class, "handshakeComplete", Boolean.TRUE);
+        client.write(ByteBuffer.wrap(new byte[] {9, 10, 11, 12}));
+        // Must not fail because of state left over from the previous use
+        channel.read(dst);
+        Assert.assertTrue(channel.needHandshakeWrap);
+    }
+
     // ---- SecureNio2Channel (NIO2) ------------------------------------------
 
     private static SecureNio2Channel newNio2Channel() throws Exception {
