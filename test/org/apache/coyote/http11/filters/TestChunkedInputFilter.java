@@ -27,6 +27,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Test;
 
 import org.apache.catalina.Context;
@@ -607,6 +608,12 @@ public class TestChunkedInputFilter extends TomcatBaseTest {
 
     @Test
     public void testChunkSizeLong() throws Exception {
+        // On APR the native connector in 9.0.24 can SIGSEGV in apr_socket_recv
+        // here: the blocking read is not serialised with the socket close
+        // (pre-existing race that crashes the forked JVM, unrelated to the
+        // chunk size parsing under test). NIO and NIO2 still run this test.
+        Assume.assumeFalse("APR read/close race in 9.0.24 crashes the JVM",
+                getProtocol().contains("Apr"));
         doTestChunkSize(true, false, "7fFFffFF" + SimpleHttpClient.CRLF
                 + "Hello World!" + SimpleHttpClient.CRLF, 10, 10);
     }
