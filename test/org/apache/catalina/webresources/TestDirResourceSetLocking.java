@@ -76,8 +76,8 @@ public class TestDirResourceSetLocking {
          * As in the sibling tests in this package, the DirResourceSet is started
          * by its own constructor because TesterWebResourceRoot reports an
          * available state. That matters here because initInternal() is what
-         * determines whether the file system is case sensitive, which in turn
-         * determines how the lock keys are built.
+         * checks for exposure to CVE-2024-56337 (see
+         * TestDirResourceSetCanonCaches).
          */
         dirResourceSet = new DirResourceSet(root, "/", tempDir.getAbsolutePath(), "/");
         Assert.assertEquals("The DirResourceSet must be started so that initInternal() has run",
