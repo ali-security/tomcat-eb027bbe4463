@@ -30,7 +30,9 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import org.apache.catalina.Context;
+import org.apache.catalina.Session;
 import org.apache.catalina.Valve;
+import org.apache.catalina.session.StandardSession;
 import org.apache.catalina.startup.SimpleHttpClient;
 import org.apache.catalina.startup.TesterMapRealm;
 import org.apache.catalina.startup.TesterServlet;
@@ -96,6 +98,31 @@ public class TestFormAuthenticator extends TomcatBaseTest {
     private static final long TIMEOUT_DELAY_MSECS = ((SHORT_SESSION_TIMEOUT_SECS + 10) * 1000);
 
     private FormAuthClient client;
+
+    /*
+     * The URL used to redirect the user to the originally requested resource
+     * after a successful FORM login must not be protocol relative (//host or
+     * /\host) as that would redirect the user to a different host.
+     */
+    @Test
+    public void testSavedRequestURLNotProtocolRelative() {
+        FormAuthenticator authenticator = new FormAuthenticator();
+        doTestSavedRequestURL(authenticator, "//evil.com/path", null, "/evil.com/path");
+        doTestSavedRequestURL(authenticator, "///evil.com/path", null, "/evil.com/path");
+        doTestSavedRequestURL(authenticator, "/\\evil.com/path", null, "/evil.com/path");
+        doTestSavedRequestURL(authenticator, "\\\\evil.com/path", "a=b", "/evil.com/path?a=b");
+        doTestSavedRequestURL(authenticator, "/examples/path", "a=b", "/examples/path?a=b");
+    }
+
+    private void doTestSavedRequestURL(FormAuthenticator authenticator, String requestURI,
+            String queryString, String expected) {
+        Session session = new StandardSession(null);
+        SavedRequest saved = new SavedRequest();
+        saved.setRequestURI(requestURI);
+        saved.setQueryString(queryString);
+        session.setNote(Constants.FORM_REQUEST_NOTE, saved);
+        Assert.assertEquals(expected, authenticator.savedRequestURL(session));
+    }
 
     // first, a set of tests where the server uses a cookie to carry
     // the current session ID during and after authentication, and
